@@ -1,0 +1,14 @@
+{
+  "name": "Injection Mirror",
+  "short_name": "Inj. Mirror",
+  "description": "Hand and wrist injection landmark trainer for use alongside the MSK Injection Atlas.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d10",
+  "theme_color": "#0b0d10",
+  "icons": [
+    { "src": "icon.png", "sizes": "192x192 512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

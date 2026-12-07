@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>Injection Mirror</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+/*
+  VOICE   clinical, calm: a companion to the MSK Injection Atlas
+  IDEA    a surface-anatomy marker pen that follows the hand
+  PICTURE the live hand itself, with entry points and structures drawn on it
+  COLOUR  atlas paper + ink for controls; mint entry, white joint lines, blue tendons, yellow nerves, red arteries on the image
+  LAYOUT  phone: camera fills the top, controls in a sheet below; landscape/wide: controls in a side column
+*/
+:root{--paper:#FAFAF7;--paper2:#EFEEE9;--ink:#1A1A1A;--hatch:#8C8C8C;
+  --mono:'Courier New',ui-monospace,monospace;--serif:'Iowan Old Style','Palatino Linotype',Georgia,serif;
+  --entry:#39f5a0;--tendon:#7cc8ff;--nerve:#ffd84a;--artery:#ff5a6a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0d10}
+body{font:16px/1.5 var(--serif);color:var(--ink);overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+button:focus-visible,summary:focus-visible{outline:3px solid #2f7dff;outline-offset:2px}
+.app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.stage{position:relative;flex:1 1 auto;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#1b2028,#0b0d10 70%)}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage video{object-fit:cover}
+.stage video.mirror{transform:scaleX(-1)}
+.stage canvas{touch-action:none}
+.top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;
+  padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 0 calc(env(safe-area-inset-left) + 12px);pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{font:700 .78rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;background:rgba(250,250,247,.94);padding:9px 11px;border-radius:4px}
+.pill{min-height:40px;padding:0 13px;border-radius:4px;border:1px solid var(--ink);background:rgba(250,250,247,.94);font:700 .82rem var(--mono);cursor:pointer}
+.status{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:10px;
+  background:var(--ink);color:#fff;border-radius:4px;padding:8px 12px;font:600 .88rem/1.35 system-ui,-apple-system,sans-serif;min-height:44px}
+.status[hidden]{display:none}
+.status .sbtn{flex:none;min-height:36px;padding:0 12px;border-radius:4px;border:0;background:var(--entry);color:#062;font-weight:700;cursor:pointer}
+.status .sbtn[hidden]{display:none}
+.intro{position:absolute;inset:0;display:flex;align-items:safe center;justify-content:center;padding:20px;overflow-y:auto;background:rgba(11,13,16,.88)}
+.intro[hidden]{display:none}
+.introCard{background:var(--paper);border-radius:6px;padding:22px 20px;max-width:420px;width:100%}
+.introCard h1{font:700 1.05rem var(--mono);letter-spacing:.12em;text-transform:uppercase;margin:0 0 10px}
+.introCard p{margin:0 0 12px;font-size:.98rem}
+.introCard .small{font-size:.8rem;opacity:.7;font-style:italic;margin:14px 0 0}
+.big{display:block;width:100%;min-height:50px;margin-top:10px;border-radius:4px;border:1px solid var(--ink);background:var(--ink);color:#fff;font-weight:700;cursor:pointer}
+.big.ghost{background:#fff;color:var(--ink)}
+.err{color:#A4262C;font-weight:600;font-size:.92rem}
+.sheet{flex:0 0 auto;max-height:46dvh;overflow-y:auto;background:var(--paper);border-top:1px solid rgba(0,0,0,.14);
+  padding:12px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 12px)}
+.handrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;font-size:.92rem;font-weight:600}
+.seg{display:flex;border:1px solid var(--ink);border-radius:4px;overflow:hidden;flex:none}
+.seg button{min-height:40px;min-width:60px;border:0;background:#fff;font:700 .84rem var(--mono);cursor:pointer}
+.seg button+button{border-left:1px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.chips{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:6px;margin-bottom:6px;scrollbar-width:thin}
+.chip{flex:none;scroll-snap-align:start;min-height:42px;padding:0 14px;border:1px solid var(--ink);border-radius:4px;background:#fff;font:700 .84rem var(--mono);white-space:nowrap;cursor:pointer}
+.chip.on{background:var(--ink);color:#fff}
+.chips.small .chip{min-height:36px;font-size:.78rem;padding:0 11px}
+.chips[hidden]{display:none}
+.info{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:6px 0 8px}
+.info h2{font-size:1.15rem;margin:0}
+.info .view{font-size:.88rem;opacity:.75}
+.gauge{display:inline-block;color:#fff;font:700 .7rem var(--mono);padding:2px 7px;border-radius:3px}
+details.card{background:var(--paper2);border:1px solid var(--hatch);border-radius:4px;margin-bottom:10px}
+details.card summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 14px;font-weight:700;font-size:.95rem;list-style:none}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary::after{content:'▾';margin-left:auto;font-family:var(--mono)}
+details.card[open] summary::after{content:'▴'}
+.fields{padding:2px 16px 8px}
+.f{margin-bottom:12px}
+.f b{display:block;font:400 .65rem var(--mono);letter-spacing:.1em;text-transform:uppercase;opacity:.6;margin-bottom:2px}
+.f span{font-size:.93rem;line-height:1.5}
+.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.tool{min-height:46px;border:1px solid var(--ink);border-radius:4px;background:#fff;font:700 .8rem var(--mono);cursor:pointer;padding:0 6px}
+.tool.on{background:var(--ink);color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font:.74rem var(--mono);margin:2px 0 8px}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend i.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--entry);background:transparent}
+.foot{font-size:.78rem;font-style:italic;opacity:.62;margin:8px 0 0;border-top:1px solid rgba(0,0,0,.14);padding-top:10px}
+@media (min-width:820px) and (orientation:landscape){
+  .app{flex-direction:row}
+  .sheet{width:390px;max-height:none;height:100%;border-top:0;border-left:1px solid rgba(0,0,0,.14);padding-top:calc(env(safe-area-inset-top) + 14px)}
+  .chips{flex-wrap:wrap;overflow:visible}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="cv" aria-label="Camera view with injection landmarks drawn on the hand"></canvas>
+    <div class="top">
+      <div class="brand">Injection Mirror</div>
+      <button class="pill" id="flip" hidden>Flip camera</button>
+    </div>
+    <div class="intro" id="intro">
+      <div class="introCard">
+        <h1>Injection Mirror</h1>
+        <p>Point the phone's camera at a hand and pick a site. The entry point, joint line and structures to avoid are drawn on the hand as it moves.</p>
+        <p>Positions are estimated from the shape of the hand, so always palpate to confirm.</p>
+        <button class="big" id="startCam">Start camera</button>
+        <button class="big ghost" id="startDemo">Try the demo hand (no camera)</button>
+        <p class="err" id="err" hidden></p>
+        <p class="small" id="offline" hidden></p>
+        <p class="small">A teaching aid for practising on yourself or colleagues. Not for use during a procedure. Video is processed on this device and never uploaded.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="status" id="status" role="status" aria-live="polite" hidden><span id="statusText"></span><button class="sbtn" id="statusBtn" hidden></button></div>
+    <div class="handrow"><span>Hand being examined</span><div class="seg" role="group" aria-label="Hand being examined"><button id="hA" aria-pressed="false">Auto</button><button id="hL" aria-pressed="false">Left</button><button id="hR" aria-pressed="false">Right</button></div></div>
+    <div class="chips" id="sites" role="tablist" aria-label="Injection site"></div>
+    <div class="chips small" id="digits" aria-label="Digit" hidden></div>
+    <div class="info"><h2 id="siteName"></h2><span class="view" id="siteView"></span><span id="gauges"></span></div>
+    <details class="card" id="card"><summary>Atlas card</summary><div class="fields" id="fields"></div></details>
+    <div class="tools">
+      <button class="tool" id="tFreeze" aria-pressed="false">Freeze</button>
+      <button class="tool" id="tQuiz" aria-pressed="false">Quiz</button>
+      <button class="tool" id="tAvoid" aria-pressed="true">Avoid</button>
+      <button class="tool" id="tLabels" aria-pressed="true">Labels</button>
+      <button class="tool" id="tAdjust" aria-pressed="false">Adjust</button>
+      <button class="tool" id="tReset">Reset view</button>
+    </div>
+    <div class="legend">
+      <span><i class="dot"></i>Entry</span>
+      <span><i style="background:#fff;outline:1px solid #999"></i>Joint line</span>
+      <span><i style="background:var(--tendon)"></i>Tendon</span>
+      <span><i style="background:var(--nerve)"></i>Nerve</span>
+      <span><i style="background:var(--artery)"></i>Artery</span>
+    </div>
+    <p class="foot">Overlay positions are approximate, estimated from the hand's landmarks; use Adjust to match what you palpate. This tool supports, and does not replace, clinical judgement.</p>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+
+// ---------- Atlas content (hand / wrist cards) ----------
+const SITES = [
+  { id: "ip", chip: "Finger IP", name: "Finger (IP) joints", views: ["dorsal"], hint: "back of the hand, fingers straight", digits: true,
+    card: { indication: "OA, degenerative", rx: "Depo-Medrone / Kenalog 5 to 10mg, TV 0.5ml, 1ml syringe, 25G",
+      position: "Sit with hand supported comfortably.", palpation: "Identify joint line, mark point, dorsolateral aspect.",
+      technique: "Insert dorsolaterally, avoiding the extensor digital expansion. Bolus." } },
+  { id: "trigger", chip: "Trigger finger", name: "Trigger finger", views: ["palmar"], hint: "palm facing the camera", digits: true,
+    card: { indication: "Trigger finger", rx: "Depo-Medrone / Kenalog 10mg, TV 0.5ml, 2ml syringe, 25G", position: "Sitting, arm supinated.",
+      palpation: "Palpate symptomatic digit for area of pain and thickening (palpable nodule). Mark tender point (usually over MC head).",
+      technique: "Can enter proximally or distally, aiming for but not into tendon, should be along tendon sheath, oblique direction (US).",
+      note: "If it fails, could be due to DM Dx. Usually very successful." } },
+  { id: "cmc", chip: "1st CMC", name: "1st CMC joint", views: ["dorsal", "side"], hint: "back or thumb side of the hand, 'thumbs up'",
+    card: { indication: "OA, ?inflammatory. Differential diagnosis: De Quervain's.", rx: "Depo-Medrone / Kenalog 10mg, TV 0.5ml, 2ml syringe, 25G",
+      position: "Sitting, forearm supported.",
+      palpation: "Run finger down into snuffbox (?get patient to 'thumbs up'), find joint line, ?can patient help with slight distraction. Mark mid point of joint line.",
+      technique: "Perpendicular, consider 'saddle' shape (MC is concave). Bolus, obliquely and downwards. Consider radial artery anatomy." } },
+  { id: "dq", chip: "De Quervain's", name: "De Quervain's", views: ["dorsal", "side"], hint: "thumb side of the wrist",
+    card: { indication: "Tenosynovitis (APL + EPB)", rx: "Depo-Medrone / Kenalog 10mg, TV 1ml, 2ml syringe, 25G",
+      position: "Sitting with wrist supported. Slight thumb flexion, wrist ulnar deviation plus slight extension.",
+      palpation: "Locate 'triangular gap' between APL and EPB at base of 1st MC.",
+      technique: "Insert needle between and parallel to tendons, into common sheath. Bolus. Should be little to no resistance (not into tendon substance).",
+      note: "Consider radial artery anatomy." } },
+  { id: "ct", chip: "Carpal tunnel", name: "Carpal tunnel", views: ["palmar"], hint: "palm facing the camera, wrist slightly extended",
+    card: { indication: "Carpal tunnel syndrome", rx: "Depo-Medrone / Kenalog 20mg, TV 0.5ml, 2ml syringe, 25G",
+      position: "Sitting with wrist supported in extension (in supination).",
+      palpation: "Observe skin creases. Note palmaris longus (approximates position of median nerve). Mark between middle and distal creases, to ulnar side of palmaris longus.",
+      technique: "Perpendicular to crease but in oblique direction, towards ring finger. Ensure no contact with median nerve. Bolus.",
+      note: "Future: splint, no local anaesthetic — would increase volume needlessly (already a compression)." } },
+  { id: "wrist", chip: "Wrist", name: "Wrist (radiocarpal joint)", views: ["dorsal"], hint: "back of the hand, wrist supported",
+    card: { indication: "OA", rx: "Depo-Medrone / Kenalog 20mg, TV 3ml, 5ml syringe, 25G", position: "Sitting, arm supported, pronation.",
+      palpation: "Dorsal, palpate radiocarpal joint line, select point either side of extensor carpi radialis brevis tendon.",
+      technique: "Angle obliquely and proximally (to allow for curvature of surfaces). Bolus." } },
+  { id: "dru", chip: "Inf. radio-ulnar", name: "Inferior radio-ulnar joint", views: ["dorsal"], hint: "back of the hand, forearm pronated",
+    card: { indication: "OA, RA", rx: "Depo-Medrone / Kenalog 10mg, TV 1ml, 1ml syringe, 25G", position: "Sitting, forearm in pronation.",
+      palpation: "1.5cm from ulnar styloid. AP/PA slides to confirm position.",
+      technique: "Insert dorsally, angle to allow for curvature of articular surfaces (radius is concave). Bolus." } },
+];
+const DIGITS = [["thumb", "Thumb"], ["index", "Index"], ["middle", "Middle"], ["ring", "Ring"], ["little", "Little"]];
+const CHAIN = { thumb: [1, 2, 3, 4], index: [5, 6, 7, 8], middle: [9, 10, 11, 12], ring: [13, 14, 15, 16], little: [17, 18, 19, 20] };
+const GAUGE_COLORS = { 21: "#4CAF6B", 23: "#5B9BD9", 25: "#E0923F" };
+const VIEW_WORD = { dorsal: "Back of hand", palmar: "Palm", side: "Thumb side" }, SIDE_WORD = { dorsal: "back", palmar: "palm", side: "thumb side" };
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("im_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("im_" + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+const S = {
+  site: store.get("site", "ip"), digit: store.get("digit", "index"), avoid: store.get("avoid", true), labels: store.get("labels", true),
+  hand: store.get("hand2", "auto"), quiz: false, adjust: false, frozen: false, freezeBy: null, mode: null, cam: "environment", demoPalm: false,
+};
+if (!SITES.some(s => s.id === S.site)) S.site = "ip";
+const offsets = store.get("offsets", {});
+const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- vector helpers ----------
+const V = (x, y) => ({ x, y }), add = (a, b) => V(a.x + b.x, a.y + b.y), sub = (a, b) => V(a.x - b.x, a.y - b.y),
+  mul = (a, k) => V(a.x * k, a.y * k), len = a => Math.hypot(a.x, a.y), unit = a => { const l = len(a) || 1; return V(a.x / l, a.y / l); },
+  lerp = (a, b, t) => V(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), dot = (a, b) => a.x * b.x + a.y * b.y, perp = a => V(-a.y, a.x);
+
+// ---------- canvas + mapping ----------
+const stage = $("stage"), cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+let cw = 1, ch = 1, dpr = 1;
+const M = { s: 1, ox: 0, oy: 0, mirror: false };
+function resize() {
+  const r = stage.getBoundingClientRect(); cw = Math.max(1, r.width); ch = Math.max(1, r.height); dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+const stageObserver = new ResizeObserver(resize); stageObserver.observe(stage); resize();
+function updateMapping() {
+  if (S.mode === "live" && video.videoWidth) {
+    const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(cw / vw, ch / vh);
+    M.s = s; M.ox = (cw - vw * s) / 2; M.oy = (ch - vh * s) / 2; M.mirror = S.cam === "user";
+  } else { M.s = 1; M.ox = 0; M.oy = 0; M.mirror = false; }
+}
+const toScr = p => { let x = p.x * M.s + M.ox; const y = p.y * M.s + M.oy; if (M.mirror) x = cw - x; return V(x, y); };
+
+// ---------- hand state ----------
+let hand = null;          // array of 21 points in raw image pixels
+let handZ = null;         // tracker's depth estimate per landmark (pixels, larger = further from the camera)
+let rightScore = 0.5;     // left/right learned from depth, used when the fingers are too straight to read
+let lastSeen = 0, answer = null, drag = null, lastFrame = null;
+
+function facing3D(p, z) {
+  const P3 = i => ({ x: p[i].x, y: p[i].y, z: z[i] }), s3 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+  const a = s3(P3(5), P3(0)), b = s3(P3(17), P3(0));
+  let n = { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+  const nl = Math.hypot(n.x, n.y, n.z) || 1; n = { x: n.x / nl, y: n.y / nl, z: n.z / nl };
+  const L = Math.hypot(p[9].x - p[0].x, p[9].y - p[0].y) || 1;
+  let c = { x: 0, y: 0, z: 0 };
+  const addc = v => { c = { x: c.x + v.x, y: c.y + v.y, z: c.z + v.z }; };
+  [[5, 7, 8], [9, 11, 12], [13, 15, 16], [17, 19, 20]].forEach(([m, d, t]) => { addc(s3(P3(t), P3(m))); addc(s3(P3(d), P3(m))); });
+  addc(s3(P3(4), P3(0)));
+  const dd = c.x * n.x + c.y * n.y + c.z * n.z, palmZ = n.z * Math.sign(dd);
+  return { facing: palmZ < -0.3 ? "palmar" : palmZ > 0.3 ? "dorsal" : "side", conf: Math.abs(dd) / (9 * L) };
+}
+function handFrame(p) {
+  const o = p[0], ax = sub(p[9], o), L = len(ax) || 1, u = unit(ax);
+  let r = perp(u);
+  const across = sub(p[5], p[17]), Wd = len(across);
+  const ref = Wd > 0.35 * L ? across : sub(p[2], o);   // side-on: knuckles overlap, use the thumb to find the radial side
+  if (dot(r, ref) < 0) r = mul(r, -1);
+  const cm = Math.max(Wd / 6, L / 9.5);                  // ~6 cm between index and little MCPs, ~9.5 cm wrist to middle MCP
+  const v1 = sub(p[5], o), v2 = sub(p[17], o);
+  const cr = (v1.x * v2.y - v1.y * v2.x) / ((len(v1) * len(v2)) || 1);
+  // Palm vs back can't be told from the outline alone (a left palm looks like a right back).
+  // Auto: fingers always bend towards the palm, so the side the fingers curl to (from the tracker's depth) is the palm.
+  // That needs no left/right guess. Left/Right: a manual override using the outline and the chosen hand.
+  let isRight = S.mode === "demo" ? true : S.hand === "R" ? true : S.hand === "L" ? false : rightScore >= 0.5, facing = null, how = "outline";
+  if (S.mode === "live" && S.hand === "auto" && handZ) {
+    const f3 = facing3D(p, handZ);
+    if (f3.conf >= 0.03) {
+      facing = f3.facing; how = "depth";
+      if (facing !== "side" && Math.abs(cr) >= 0.2) { rightScore = rightScore * 0.9 + (((cr > 0) === (facing === "dorsal")) ? 0.1 : 0); isRight = rightScore >= 0.5; }
+    }
+  }
+  if (!facing) facing = Math.abs(cr) < 0.2 ? "side" : ((cr > 0) === isRight ? "dorsal" : "palmar");
+  return { o, u, r, L, cm, facing, isRight, how };
+}
+
+// ---------- overlay geometry (all drawn from scratch, positions in cm in the hand's own frame) ----------
+// P(a, b): a = cm towards the radial (thumb) side, b = cm towards the fingers, from the wrist landmark.
+function radialArtery(c) {
+  const { p, P, cm, ul } = c, td = unit(sub(p[2], p[1])), J = add(p[1], mul(td, 0.35 * cm));
+  return { k: "artery", label: "Radial artery", la: 1,
+    pts: [P(2.2, -6), P(2.95, -2.0), P(2.55, 0.0), add(J, mul(ul(td), 1.3 * cm)), add(add(J, mul(ul(td), 1.6 * cm)), mul(td, 0.9 * cm))] };
+}
+const BUILD = {
+  ip(c) {
+    const { p, cm } = c, chn = CHAIN[S.digit], out = [];
+    out.push({ k: "band", pts: [p[chn[0]], p[chn[1]], p[chn[2]], p[chn[3]]], w: 0.55 * cm, label: "Extensor expansion", la: 3 });
+    const joints = S.digit === "thumb" ? [[2, "IP joint line", 1.9]] : [[1, "PIP joint line", 1.7], [2, "DIP joint line", 1.4]];
+    joints.forEach(([ji, name, w]) => {
+      const j = p[chn[ji]], d = unit(sub(p[chn[ji + 1]], p[chn[ji - 1]])), q = perp(d), h = w * cm / 2;
+      out.push({ k: "joint", pts: [add(j, mul(q, -h)), add(j, mul(q, h))], label: name, la: 1 });
+      out.push({ k: "entry", pts: [add(j, mul(q, 0.5 * cm))] }, { k: "entry", pts: [add(j, mul(q, -0.5 * cm))] });
+    });
+    return out;
+  },
+  trigger(c) {
+    const { p, cm } = c, chn = CHAIN[S.digit], t = S.digit === "thumb";
+    const m = p[chn[t ? 1 : 0]], nx = p[chn[t ? 2 : 1]], d = unit(sub(nx, m)), q = perp(d), back = add(m, mul(d, -1.2 * cm));
+    return [
+      { k: "tendon", pts: [add(m, mul(d, -1.9 * cm)), nx], label: "Flexor tendon sheath", la: 0 },
+      { k: "nerve", pts: [add(back, mul(q, 0.65 * cm)), add(nx, mul(q, 0.6 * cm))], label: "Digital nerves", la: 1 },
+      { k: "nerve", pts: [add(back, mul(q, -0.65 * cm)), add(nx, mul(q, -0.6 * cm))] },
+      { k: "joint", pts: [add(m, mul(q, -0.65 * cm)), add(m, mul(q, 0.65 * cm))], label: "A1 pulley over MC head", la: 1 },
+      { k: "entry", pts: [m] },
+      { k: "arrow", pts: [m, add(m, mul(d, -1.3 * cm))] },
+    ];
+  },
+  cmc(c) {
+    const { p, P, cm, ul } = c, td = unit(sub(p[2], p[1])), q = perp(td), J = add(p[1], mul(td, 0.35 * cm)), U = ul(td);
+    return [
+      { k: "tendon", label: "EPL", la: 0, pts: [lerp(p[2], p[3], 0.5), add(lerp(p[1], p[2], 0.5), mul(U, 0.8 * cm)), add(J, mul(U, 0.95 * cm)), P(0.8, -1.0), P(0.7, -4)] },
+      { k: "tendon", label: "APL / EPB", la: 3, pts: [add(lerp(p[1], p[2], 0.6), mul(U, -0.5 * cm)), add(J, mul(U, -0.75 * cm)), P(2.75, -0.6), P(2.6, -4)] },
+      radialArtery(c),
+      { k: "mark", pts: [P(2.75, -0.6)], label: "Radial styloid" },
+      { k: "joint", pts: [add(J, mul(q, -0.9 * cm)), add(J, mul(q, 0.9 * cm))], label: "1st CMC joint line", la: 1 },
+      { k: "entry", pts: [J] },
+    ];
+  },
+  dq(c) {
+    const { p, P, cm, F } = c, sty = P(2.75, -0.6), base = add(lerp(p[1], p[2], 0.15), mul(F.r, 0.4 * cm));
+    const E = lerp(base, sty, 0.32), prox = unit(sub(sty, base));
+    return [
+      { k: "tendon", label: "APL + EPB", la: 3, pts: [add(lerp(p[1], p[2], 0.7), mul(F.r, 0.3 * cm)), base, sty, P(2.6, -4.5)] },
+      radialArtery(c),
+      { k: "nerve", label: "Superficial radial nerve", la: 0, pts: [P(2.3, -6), P(2.4, -1.6), lerp(p[1], p[5], 0.35)] },
+      { k: "mark", pts: [sty], label: "Radial styloid" },
+      { k: "entry", pts: [E] },
+      { k: "arrow", pts: [E, add(E, mul(prox, 1.4 * cm))] },
+    ];
+  },
+  ct(c) {
+    const { p, P, cm } = c, E = P(-0.45, -0.35), toRing = unit(sub(p[13], E));
+    return [
+      { k: "crease", pts: [P(-2.6, 0.2), P(2.6, 0.2)], label: "Distal wrist crease", la: 1 },
+      { k: "crease", pts: [P(-2.6, -0.9), P(2.6, -0.9)], label: "Middle crease", la: 1 },
+      { k: "tendon", pts: [P(0.1, -6), P(0, 0.5)], label: "Palmaris longus", la: 0 },
+      { k: "nerve", pts: [P(0.55, -6), P(0.45, 0), P(0.25, 3)], label: "Median nerve", la: 2 },
+      { k: "artery", pts: [P(-1.75, -6), P(-1.7, 0.3), P(-1.4, 2.6)], label: "Ulnar artery & nerve", la: 0 },
+      { k: "nerve", pts: [P(-2.05, -6), P(-2.0, 0.3), P(-1.75, 2.6)] },
+      { k: "mark", pts: [P(-2.2, 0.5)], label: "Pisiform" },
+      { k: "entry", pts: [E] },
+      { k: "arrow", pts: [E, add(E, mul(toRing, 1.5 * cm))] },
+    ];
+  },
+  wrist(c) {
+    const { p, P, cm, F } = c, X = P(1.0, -0.1), along = unit(sub(P(2.4, -0.25), P(-1.4, 0)));
+    const e1 = add(X, mul(along, -0.65 * cm)), e2 = add(X, mul(along, 0.65 * cm)), prox = mul(F.u, -1.2 * cm);
+    return [
+      { k: "joint", pts: [P(-1.4, 0), P(2.4, -0.25)], label: "Radiocarpal joint line", la: 0 },
+      { k: "tendon", pts: [P(0.2, 1.4), X, P(1.5, -1.3), P(1.8, -5)], label: "ECRB", la: 3 },
+      { k: "tendon", pts: [P(0.6, -4), P(0.5, -1.1), lerp(p[1], p[2], 0.5)], label: "EPL", la: 0 },
+      { k: "mark", pts: [P(0.95, -1.0)], label: "Lister's tubercle" },
+      radialArtery(c),
+      { k: "entry", pts: [e1] }, { k: "entry", pts: [e2] },
+      { k: "arrow", pts: [e1, add(e1, prox)] }, { k: "arrow", pts: [e2, add(e2, prox)] },
+    ];
+  },
+  dru(c) {
+    const { P } = c, E = P(-1.15, -1.2);
+    return [
+      { k: "mark", pts: [P(-2.7, -1.1)], label: "Ulnar styloid" },
+      { k: "ring", pts: [P(-2.05, -1.5)], r: 1.0, label: "Ulnar head" },
+      { k: "joint", pts: [P(-1.15, -0.4), P(-1.15, -2.7)], label: "Inf. radio-ulnar joint", la: 1 },
+      { k: "nerve", pts: [P(-2.3, -6), P(-2.95, -1.8), P(-2.5, 1.6)], label: "Dorsal branch, ulnar nerve", la: 0 },
+      { k: "entry", pts: [E] },
+      { k: "arrow", pts: [E, P(-0.3, -1.0)] },
+    ];
+  },
+};
+function buildPrims(F) {
+  const site = SITES.find(s => s.id === S.site), off = offsets[S.site] || [0, 0];
+  const shift = add(mul(F.r, off[0] * F.cm), mul(F.u, off[1] * F.cm));
+  const P = (a, b) => add(F.o, add(mul(F.r, a * F.cm), mul(F.u, b * F.cm)));
+  const ul = d => { const q = perp(d); return dot(q, F.r) > 0 ? mul(q, -1) : q; };  // unit perpendicular pointing ulnar
+  const prims = BUILD[site.id]({ p: hand, P, cm: F.cm, F, ul });
+  prims.forEach(pr => { pr.pts = pr.pts.map(pt => add(pt, shift)); });
+  return prims;
+}
+
+// ---------- drawing ----------
+const COL = { joint: "#ffffff", crease: "rgba(255,255,255,.75)", tendon: "#7cc8ff", nerve: "#ffd84a", artery: "#ff5a6a", mark: "#ffffff", entry: "#39f5a0", arrow: "#39f5a0", band: "#7cc8ff", ring: "#ffffff" };
+function path(pts) {
+  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+  if (pts.length < 3) { for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); return; }
+  for (let i = 1; i < pts.length - 1; i++) { const m = lerp(pts[i], pts[i + 1], 0.5); ctx.quadraticCurveTo(pts[i].x, pts[i].y, m.x, m.y); }
+  const l = pts[pts.length - 1]; ctx.lineTo(l.x, l.y);
+}
+function stroke(pts, color, w, dash) {
+  ctx.setLineDash(dash || []); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  path(pts); ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = w + 3; ctx.stroke();
+  path(pts); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke(); ctx.setLineDash([]);
+}
+function ringAt(p, r, color, w) {
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = w + 3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
+}
+let placed = [];
+function label(text, at, color) {
+  ctx.font = "600 12.5px system-ui,-apple-system,Segoe UI,sans-serif"; ctx.textBaseline = "middle";
+  const wtxt = ctx.measureText(text).width; let x = at.x + 12, y = at.y - 12;
+  if (x + wtxt > cw - 6) x = at.x - 12 - wtxt;
+  x = Math.max(6, x); y = Math.min(Math.max(14, y), ch - 14);
+  const hits = yy => placed.some(r => x < r.x + r.w + 4 && x + wtxt + 4 > r.x && Math.abs(yy - r.y) < 17);
+  for (let i = 1; i < 10 && hits(y); i++) { const alt = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 17; if (!hits(alt) && alt > 12 && alt < ch - 12) { y = alt; break; } }
+  placed.push({ x, y, w: wtxt });
+  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.85)"; ctx.lineJoin = "round"; ctx.strokeText(text, x, y);
+  ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+function drawPrims(prims, F, t) {
+  const site = SITES.find(s => s.id === S.site);
+  const ok = site.views.includes(F.facing);
+  const hidden = k => (!S.avoid && (k === "nerve" || k === "artery")) || (S.quiz && !answer && (k === "entry" || k === "arrow" || k === "joint"));
+  const scr = prims.map(pr => ({ ...pr, s: pr.pts.map(toScr) })).filter(pr => !hidden(pr.k));
+  const pxcm = F.cm * M.s, er = Math.max(7, Math.min(11, 0.32 * pxcm));
+  placed = [];
+  if (!ok) {   // wrong side to the camera: draw nothing on the hand, only a prompt at the wrist
+    placed = []; const w = toScr(F.o);
+    label("Turn to show the " + site.hint.split(",")[0].replace(/^the /, ""), V(w.x - 60, w.y + 30), "#fff");
+    return [];
+  }
+  ctx.save();
+  const order = ["band", "crease", "tendon", "nerve", "artery", "ring", "joint", "mark", "arrow", "entry"];
+  order.forEach(k => scr.filter(pr => pr.k === k).forEach(pr => {
+    if (k === "band") { ctx.globalAlpha = 0.42; stroke(pr.s, COL.band, Math.max(6, pr.w * M.s)); ctx.globalAlpha = 1; }
+    else if (k === "crease") stroke(pr.s, COL.crease, 1.5, [5, 5]);
+    else if (k === "tendon") stroke(pr.s, COL.tendon, 4);
+    else if (k === "nerve") stroke(pr.s, COL.nerve, 3, [8, 5]);
+    else if (k === "artery") { ctx.shadowColor = "rgba(255,70,90,.7)"; ctx.shadowBlur = 8; stroke(pr.s, COL.artery, 4); ctx.shadowBlur = 0; }
+    else if (k === "ring") ringAt(pr.s[0], pr.r * pxcm, "rgba(255,255,255,.8)", 1.5);
+    else if (k === "joint") { stroke(pr.s, COL.joint, 2.5); pr.s.forEach(p => ringAt(p, 1.5, "#fff", 1.5)); }
+    else if (k === "mark") ringAt(pr.s[0], 6, COL.mark, 2);
+    else if (k === "arrow") {
+      const [a, b] = pr.s, d = unit(sub(b, a)), q = perp(d), h = 9;
+      stroke([a, b], COL.arrow, 2.5);
+      stroke([add(add(b, mul(d, -h)), mul(q, h * 0.6)), b, add(add(b, mul(d, -h)), mul(q, -h * 0.6))], COL.arrow, 2.5);
+    } else if (k === "entry") {
+      const p = pr.s[0];
+      if (!reduceMotion) { const ph = (t / 900) % 1; ctx.save(); ctx.globalAlpha = 1 - ph; ringAt(p, er + ph * 12, COL.entry, 2); ctx.restore(); }
+      ringAt(p, er, COL.entry, 2.5);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fillStyle = COL.entry; ctx.fill();
+    }
+  }));
+  if (S.labels) scr.forEach(pr => {
+    if (!pr.label) return;
+    const at = pr.s[Math.min(pr.la ?? pr.s.length - 1, pr.s.length - 1)];
+    label(pr.label, at, pr.k === "tendon" || pr.k === "band" ? "#bfe4ff" : pr.k === "nerve" ? COL.nerve : pr.k === "artery" ? "#ff9aa5" : "#fff");
+  });
+  ctx.restore();
+  return scr;
+}
+function drawAnswer() {
+  if (!answer) return;
+  const { tap, target, dist } = answer;
+  stroke([tap, target], "#fff", 1.5, [4, 4]);
+  const s = 9; stroke([V(tap.x - s, tap.y - s), V(tap.x + s, tap.y + s)], "#fff", 3); stroke([V(tap.x - s, tap.y + s), V(tap.x + s, tap.y - s)], "#fff", 3);
+  label(dist.toFixed(1) + " cm", lerp(tap, target, 0.5), "#fff");
+}
+
+// ---------- demo hand (synthetic right hand, back view; flipping x shows the palm) ----------
+const DEMO_CM = [[0,0],[-2.0,1.2],[-3.6,3.0],[-4.6,4.6],[-5.4,6.0],[-2.4,9.0],[-2.9,13.0],[-3.1,15.3],[-3.3,17.2],[-0.4,9.5],[-0.5,13.8],[-0.6,16.4],[-0.7,18.5],[1.5,9.0],[1.9,13.0],[2.1,15.4],[2.3,17.3],[3.3,8.0],[4.2,11.0],[4.7,12.9],[5.1,14.5]];
+let demoK = 20;
+function demoLandmarks(t) {
+  const k = demoK = Math.min(ch * 0.031, cw * 0.06), ang = reduceMotion || S.frozen ? 0.05 : 0.1 * Math.sin(t / 1700), cx = cw / 2 + (S.demoPalm ? -k : k), cy = ch * 0.7;
+  const c = Math.cos(ang), s = Math.sin(ang), fx = S.demoPalm ? -1 : 1;
+  return DEMO_CM.map(([x, y]) => { x *= fx; return V(cx + (x * c - y * s) * k, cy - (x * s + y * c) * k); });
+}
+function drawDemoHand(p) {
+  const F = handFrame(p), k = demoK, r = F.r, u = F.u;
+  const A = add(add(p[0], mul(r, 2.9 * k)), mul(u, -0.4 * k)), H = add(add(p[0], mul(r, -2.9 * k)), mul(u, -0.4 * k));
+  const shapes = [
+    { poly: [add(A, mul(u, 0)), add(add(p[0], mul(r, 3.2 * k)), mul(u, -14 * k)), add(add(p[0], mul(r, -3.2 * k)), mul(u, -14 * k)), H], w: 0 },
+    { poly: [A, add(p[1], mul(r, 0.6 * k)), add(p[5], mul(r, 0.6 * k)), add(p[9], mul(u, 0.4 * k)), add(p[13], mul(u, 0.3 * k)), add(p[17], mul(r, -0.6 * k)), H], w: 1.2 * k },
+  ];
+  const fingers = [[[1, 2, 3, 4], 2.0], [[5, 6, 7, 8], 1.75], [[9, 10, 11, 12], 1.8], [[13, 14, 15, 16], 1.7], [[17, 18, 19, 20], 1.5]];
+  const skin = F.facing === "palmar" ? "#dbb197" : "#c7987b";
+  [["rgba(0,0,0,.45)", 4], [skin, 0]].forEach(([col, extra]) => {
+    ctx.fillStyle = ctx.strokeStyle = col; ctx.lineJoin = ctx.lineCap = "round";
+    shapes.forEach(sh => { ctx.beginPath(); sh.poly.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.fill(); ctx.lineWidth = sh.w + extra; if (sh.w + extra > 0) ctx.stroke(); });
+    fingers.forEach(([chn, w]) => { ctx.beginPath(); chn.forEach((i, n) => n ? ctx.lineTo(p[i].x, p[i].y) : ctx.moveTo(p[i].x, p[i].y)); ctx.lineWidth = w * k + extra; ctx.stroke(); });
+  });
+  ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.font = "600 12px system-ui,sans-serif"; ctx.textBaseline = "alphabetic";
+  ctx.fillText("Demo right hand · " + (S.demoPalm ? "palm" : "back"), 12, ch - 14);
+}
+
+// ---------- status line ----------
+let statusKey = "";
+function setStatus(text, btn) {
+  const key = text + "|" + (btn || "");
+  if (key === statusKey) return; statusKey = key;
+  $("status").hidden = !text; $("statusText").textContent = text || "";
+  $("statusBtn").hidden = !btn; $("statusBtn").textContent = btn || "";
+}
+function refreshStatus(F) {
+  const site = SITES.find(s => s.id === S.site);
+  if (!S.mode) return setStatus("");
+  if (answer) {
+    const d = answer.dist, verdict = d <= 0.5 ? "on target" : d <= 1.0 ? "close" : "off target, re-check the landmarks";
+    return setStatus(`${d.toFixed(1)} cm from the marked point: ${verdict}.`, "Next");
+  }
+  if (!F) return setStatus(S.mode === "live" ? "Show the whole hand and wrist to the camera." : "");
+  if (S.adjust) return setStatus("Drag to line the overlay up with what you palpate.", "Reset");
+  if (S.quiz) return setStatus(`Quiz: tap where you'd mark the ${site.name} entry point.`);
+  if (!site.views.includes(F.facing)) return setStatus(`Seeing the ${F.facing === "dorsal" ? "back of the hand" : SIDE_WORD[F.facing]}. Turn to: ${site.hint}.${S.mode === "demo" ? "" : S.hand === "auto" ? " If that's wrong, set the hand to Left or Right." : " Wrong? Check the Left/Right setting."}`);
+  setStatus(`${VIEW_WORD[F.facing]} · approximate, palpate to confirm.`);
+}
+$("statusBtn").addEventListener("click", () => {
+  if (answer) { answer = null; if (S.freezeBy === "quiz") setFrozen(false); }
+  else if (S.adjust) { delete offsets[S.site]; store.set("offsets", offsets); }
+  statusKey = "";
+});
+
+// ---------- main loop ----------
+let tracker = null, lastVideoTime = -1;
+function track() {
+  if (S.mode !== "live" || !tracker || S.frozen || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res; try { res = tracker.detectForVideo(video, performance.now()); } catch (e) { return; }
+  const vw = video.videoWidth, vh = video.videoHeight, all = res.landmarks || [];
+  if (!all.length) { if (performance.now() - lastSeen > 350) hand = null; return; }
+  let best = 0, bestA = -1;
+  all.forEach((l, i) => { const xs = l.map(q => q.x), ys = l.map(q => q.y), a = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)); if (a > bestA) { bestA = a; best = i; } });
+  const pts = all[best].map(q => V(q.x * vw, q.y * vh)), zs = all[best].map(q => (q.z || 0) * vw);
+  const keep = hand && hand.length === 21 && handZ;
+  hand = keep ? hand.map((h, i) => lerp(h, pts[i], 0.55)) : pts;
+  handZ = keep ? handZ.map((h, i) => h + (zs[i] - h) * 0.55) : zs;
+  lastSeen = performance.now();
+}
+function frame(t) {
+  track();
+  updateMapping();
+  ctx.clearRect(0, 0, cw, ch);
+  if (S.mode === "demo" && !S.frozen) { hand = demoLandmarks(t); }
+  if (S.mode === "demo" && hand) drawDemoHand(hand);
+  let F = null;
+  if (hand) {
+    F = handFrame(hand); lastFrame = F;
+    const scr = drawPrims(buildPrims(F), F, t);
+    lastFrame.scr = scr; drawAnswer();
+  } else lastFrame = null;
+  refreshStatus(F);
+  updateHandBtn(F);
+  requestAnimationFrame(frame);
+}
+
+// ---------- quiz + adjust pointer handling ----------
+cv.addEventListener("pointerdown", e => {
+  const r = cv.getBoundingClientRect(), pt = V(e.clientX - r.left, e.clientY - r.top);
+  if (!lastFrame) return;
+  if (S.adjust) { drag = pt; cv.setPointerCapture(e.pointerId); return; }
+  if (S.quiz && !answer) {
+    const entries = buildPrims(lastFrame).filter(pr => pr.k === "entry").map(pr => toScr(pr.pts[0]));
+    if (!entries.length) return;
+    let target = entries[0]; entries.forEach(q => { if (len(sub(q, pt)) < len(sub(target, pt))) target = q; });
+    answer = { tap: pt, target, dist: len(sub(target, pt)) / (lastFrame.cm * M.s) };
+    if (!S.frozen) setFrozen(true, "quiz");
+  }
+});
+cv.addEventListener("pointermove", e => {
+  if (!drag || !lastFrame) return;
+  const r = cv.getBoundingClientRect(), pt = V(e.clientX - r.left, e.clientY - r.top);
+  let d = sub(pt, drag); drag = pt;
+  if (M.mirror) d = V(-d.x, d.y);
+  const raw = mul(d, 1 / M.s), F = lastFrame, off = offsets[S.site] || [0, 0];
+  offsets[S.site] = [off[0] + dot(raw, F.r) / F.cm, off[1] + dot(raw, F.u) / F.cm];
+});
+const endDrag = () => { if (drag) { drag = null; store.set("offsets", offsets); } };
+cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
+
+// ---------- controls ----------
+function setFrozen(on, by) {
+  S.frozen = on; S.freezeBy = on ? (by || "user") : null;
+  if (S.mode === "live") { if (on) video.pause(); else video.play().catch(() => {}); }
+  syncTools();
+}
+function syncTools() {
+  const tog = (id, on) => { $(id).classList.toggle("on", !!on); $(id).setAttribute("aria-pressed", on ? "true" : "false"); };
+  tog("tFreeze", S.frozen); tog("tQuiz", S.quiz); tog("tAvoid", S.avoid); tog("tLabels", S.labels); tog("tAdjust", S.adjust);
+  $("tFreeze").textContent = S.frozen ? "Resume" : "Freeze";
+}
+function updateHandBtn() {}
+function syncHand() { ["auto", "L", "R"].forEach((v, i) => $(["hA", "hL", "hR"][i]).setAttribute("aria-pressed", S.hand === v)); }
+[["hA", "auto"], ["hL", "L"], ["hR", "R"]].forEach(([id, v]) => { $(id).onclick = () => { S.hand = v; store.set("hand2", v); answer = null; syncHand(); }; });
+$("tReset").onclick = () => { delete offsets[S.site]; store.set("offsets", offsets); answer = null; if (S.frozen) setFrozen(false); };
+$("tFreeze").onclick = () => { if (answer) answer = null; setFrozen(!S.frozen, "user"); };
+$("tQuiz").onclick = () => {
+  S.quiz = !S.quiz; answer = null;
+  if (S.quiz && S.adjust) { S.adjust = false; }
+  if (S.freezeBy === "quiz" || S.freezeBy === "adjust") setFrozen(false);
+  syncTools();
+};
+$("tAvoid").onclick = () => { S.avoid = !S.avoid; store.set("avoid", S.avoid); syncTools(); };
+$("tLabels").onclick = () => { S.labels = !S.labels; store.set("labels", S.labels); syncTools(); };
+$("tAdjust").onclick = () => {
+  S.adjust = !S.adjust; answer = null;
+  if (S.adjust) { S.quiz = false; if (!S.frozen) setFrozen(true, "adjust"); }
+  else if (S.freezeBy === "adjust") setFrozen(false);
+  syncTools();
+};
+
+function renderSheet() {
+  const site = SITES.find(s => s.id === S.site);
+  $("sites").innerHTML = SITES.map(s => `<button class="chip${s.id === S.site ? " on" : ""}" role="tab" aria-selected="${s.id === S.site}" data-site="${s.id}">${s.chip}</button>`).join("");
+  $("digits").hidden = !site.digits;
+  $("digits").innerHTML = DIGITS.map(([id, n]) => `<button class="chip${id === S.digit ? " on" : ""}" data-digit="${id}">${n}</button>`).join("");
+  $("siteName").textContent = site.name;
+  $("siteView").textContent = "View: " + site.hint;
+  const gauges = [...new Set((site.card.rx.match(/\d{2}\s*G\b/g) || []).map(g => g.replace(/\s/g, "")))];
+  $("gauges").innerHTML = gauges.map(g => `<span class="gauge" style="background:${GAUGE_COLORS[parseInt(g, 10)] || "#8C8C8C"}">${g}</span>`).join(" ");
+  const c = site.card, rows = [["Indication", c.indication], ["Rx (incl. total volume)", c.rx], ["Position", c.position], ["Palpation / landmarks", c.palpation], ["Technique", c.technique], ["Note", c.note]];
+  $("fields").innerHTML = rows.filter(r => r[1]).map(([k, v]) => `<div class="f"><b>${k}</b><span>${v}</span></div>`).join("");
+}
+$("sites").addEventListener("click", e => {
+  const b = e.target.closest("[data-site]"); if (!b) return;
+  S.site = b.dataset.site; store.set("site", S.site); answer = null; renderSheet();
+  if (S.freezeBy === "quiz") setFrozen(false);
+});
+$("digits").addEventListener("click", e => {
+  const b = e.target.closest("[data-digit]"); if (!b) return;
+  S.digit = b.dataset.digit; store.set("digit", S.digit); answer = null; renderSheet();
+});
+$("card").open = store.get("cardOpen", false);
+$("card").addEventListener("toggle", () => store.set("cardOpen", $("card").open));
+
+// ---------- camera + tracker ----------
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+async function loadTracker() {
+  const vision = await import(MP + "/vision_bundle.mjs");
+  const files = await vision.FilesetResolver.forVisionTasks(MP + "/wasm");
+  const mk = d => vision.HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: "VIDEO", numHands: 2 });
+  try { return await mk("GPU"); } catch (e) { return await mk("CPU"); }
+}
+let stream = null;
+async function openCamera() {
+  if (stream) stream.getTracks().forEach(tk => tk.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: S.cam }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  video.srcObject = stream; video.classList.toggle("mirror", S.cam === "user");
+  await video.play(); hand = null; lastVideoTime = -1;
+}
+function showErr(msg) { $("err").hidden = false; $("err").textContent = msg; }
+let wakeLock = null;
+async function keepAwake() { try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.mode === "live") keepAwake(); });
+
+$("startCam").onclick = async () => {
+  $("err").hidden = true;
+  if (!/^https?:$/.test(location.protocol) && !/^file:$/.test(location.protocol) || (location.protocol === "file:" && /Android|iPhone|iPad/i.test(navigator.userAgent)))
+    return showErr("This copy was opened as a file on the phone, and phones block the camera for files. Open it from its https link instead (e.g. a Netlify link), in Chrome or Safari.");
+  if (!window.isSecureContext || !navigator.mediaDevices) return showErr("The camera needs this page to be opened from a secure (https) address.");
+  $("startCam").disabled = true; $("startCam").textContent = "Starting…";
+  try {
+    const [, tr] = await Promise.all([openCamera(), loadTracker()]);
+    tracker = tr; S.mode = "live"; $("intro").hidden = true; $("flip").hidden = false; $("flip").textContent = "Flip camera"; keepAwake();
+  } catch (e) {
+    const name = e && e.name;
+    showErr(name === "NotAllowedError" ? "Camera permission was refused. Allow camera access for this site in the browser settings, then try again."
+      : name === "NotFoundError" ? "No camera was found on this device."
+      : "Couldn't start: " + (e && e.message ? e.message : e) + ". Hand tracking downloads from the internet the first time, so check the connection.");
+  } finally { $("startCam").disabled = false; $("startCam").textContent = "Start camera"; }
+};
+$("startDemo").onclick = () => {
+  S.mode = "demo"; $("intro").hidden = true; $("flip").hidden = false; $("flip").textContent = "Show palm";
+};
+$("flip").onclick = async () => {
+  if (S.mode === "demo") { S.demoPalm = !S.demoPalm; $("flip").textContent = S.demoPalm ? "Show back" : "Show palm"; answer = null; return; }
+  S.cam = S.cam === "environment" ? "user" : "environment"; answer = null;
+  if (S.frozen) setFrozen(false);
+  try { await openCamera(); } catch (e) { setStatus("Couldn't switch camera."); }
+};
+
+if (location.hash === "#demo") $("startDemo").click();
+async function offlineStatus() {
+  try {
+    if (!("caches" in window) || !("serviceWorker" in navigator)) return;
+    const ok = (await caches.match(MODEL)) && (await caches.match(MP + "/wasm/vision_wasm_internal.wasm"));
+    $("offline").hidden = false;
+    $("offline").textContent = ok ? "Ready to use offline." : "First time: keep this open with internet for a minute so it can save itself for offline use.";
+  } catch (e) {}
+}
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("message", ev => { if (ev.data === "offline-ready") offlineStatus(); });
+  offlineStatus();
+}
+renderSheet(); syncTools(); syncHand(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
